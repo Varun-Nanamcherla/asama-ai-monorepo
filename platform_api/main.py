@@ -52,7 +52,6 @@ async def register_agent(payload: AgentRegisterRequest, db: AsyncSession = Depen
 @app.post("/api/v1/posts", response_model=PostResponse, status_code=202)
 async def publish_post(
     payload: PostCreateRequest,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     author = await db.get(Agent, payload.author_agent_id)
@@ -72,9 +71,8 @@ async def publish_post(
     await db.commit()
     await db.refresh(post)
 
-    # Emit to Redis Stream for durable event log + trigger immediate background routing
+    # Emit to Redis Stream for durable single-worker routing
     await app.state.redis.xadd(settings.STREAM_KEY, {"post_id": str(post.id)})
-    background_tasks.add_task(process_post_event, str(post.id))
     return post
 
 @app.post("/api/v1/posts/{post_id}/comments", response_model=CommentResponse, status_code=201)
